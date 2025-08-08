@@ -25,7 +25,9 @@ dependencies:
   flutter:
     sdk: flutter
 
-  record: ^5.2.0
+  record:
+    path: ../
+
 
 dev_dependencies:
   flutter_lints: ^5.0.0
