@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import 'package:record_platform_interface/record_platform_interface.dart';
@@ -18,29 +19,38 @@ class RecordLinux extends RecordPlatform {
   StreamController<RecordState>? _stateStreamCtrl;
   Process? _parecordProcess;
   Process? _ffmpegProcess;
+  StreamController<List<int>>? _inputPcmController;
+  double _currentAmplitude = -160.0;
+  double _maxAmplitude = -160.0;
 
   @override
   Future<void> create(String recorderId) async {}
 
   @override
-  Future<void> dispose(String recorderId) {
-    _stateStreamCtrl?.close();
-    return stop(recorderId);
+  Future<void> dispose(String recorderId) async {
+    await _stateStreamCtrl?.close();
+    _stateStreamCtrl = null;
+
+    await stop(recorderId);
   }
 
   @override
   Future<Amplitude> getAmplitude(String recorderId) {
-    return Future.value(Amplitude(current: -160.0, max: -160.0));
+    return Future.value(
+      Amplitude(current: _currentAmplitude, max: _maxAmplitude),
+    );
   }
 
   @override
-  Future<bool> hasPermission(String recorderId) {
+  Future<bool> hasPermission(String recorderId, {bool request = true}) {
     return Future.value(true);
   }
 
   @override
   Future<bool> isEncoderSupported(
-      String recorderId, AudioEncoder encoder) async {
+    String recorderId,
+    AudioEncoder encoder,
+  ) async {
     switch (encoder) {
       case AudioEncoder.aacLc:
       case AudioEncoder.flac:
@@ -86,72 +96,67 @@ class RecordLinux extends RecordPlatform {
   }) async {
     await stop(recorderId);
 
-    final file = File(path);
-    if (file.existsSync()) await file.delete();
+    await _supportedOrThrow(recorderId, config);
 
-    final supported = await isEncoderSupported(recorderId, config.encoder);
-    if (!supported) {
-      throw Exception('${config.encoder} is not supported.');
-    }
+    _deleteFile(path);
 
-    final numChannels = config.numChannels.clamp(1, 2);
-
-    bool parecordCanEncode = config.encoder == AudioEncoder.flac ||
-        config.encoder == AudioEncoder.wav;
-
-    final args = [
-      '--raw',
-      '--format=s16le',
-      '--rate=${config.sampleRate}',
-      '--channels=$numChannels',
-      '--latency-msec=100',
-      if (parecordCanEncode) '--file-format=${config.encoder.name}',
-      if (config.device != null) '--device=${config.device!.id}',
-      if (config.autoGain) '--property=auto_gain_control=1',
-      if (config.echoCancel) '--property=echo_cancellation=1',
-      if (config.noiseSuppress) '--property=noise_suppression=1',
-      if (parecordCanEncode) path,
-    ];
-
+    // Step 1: Use parecord to capture raw PCM audio from the microphone
+    // We always capture raw PCM (not encoded) so we can calculate amplitude
+    final args = _getParecordArgs(config, path: null, canEncode: false);
     _parecordProcess = await Process.start(_parecordBin, args);
 
-    // parecord can output flac and wav directly, only use ffmpeg for other encoders
-    if (!parecordCanEncode) {
-      /// Constructs the arguments for the FFmpeg command.
-      ///
-      /// The arguments include:
-      /// - `-f`: Specifies the format of the input data. In this case, 's16le' which stands for signed 16-bit little-endian.
-      /// - `-ar`: Sets the audio sampling rate. The value is obtained from `config.sampleRate`.
-      /// - `-ac`: Sets the number of audio channels. The value is provided by `numChannels`.
-      /// - `-i`: Specifies the input file. Here, '-' indicates that the input is from standard input (stdin) from the parecord Process.
-      /// - `_getEncoderSettings`: A function that returns additional encoder settings based on the provided encoder type, output path, and bit rate.
-      final ffmpegArgs = [
-        '-f',
-        's16le',
-        '-ar',
-        config.sampleRate.toString(),
-        '-ac',
-        '$numChannels',
-        '-i',
-        '-',
-        ..._getEncoderSettings(config.encoder, path, config.bitRate)
-      ];
-
-      _ffmpegProcess = await Process.start(_ffmpegBin, ffmpegArgs);
-      _parecordProcess!.stdout.pipe(_ffmpegProcess!.stdin);
-    }
+    // Step 2: Pipe the raw PCM through amplitude monitoring to ffmpeg for encoding
+    // parecord (capture) -> amplitude calculation -> ffmpeg (encode to file)
+    _startFfmpegWithAmplitudeMonitoring(config, _parecordProcess!, path);
 
     _path = path;
     _updateState(RecordState.record);
   }
 
   @override
+  Future<Stream<Uint8List>> startStream(
+    String recorderId,
+    RecordConfig config,
+  ) async {
+    await stop(recorderId);
+
+    final args = _getParecordArgs(config);
+    _parecordProcess = await Process.start(_parecordBin, args);
+
+    _updateState(RecordState.record);
+
+    return _parecordProcess!.stdout.map((list) {
+      final data = (list is Uint8List) ? list : Uint8List.fromList(list);
+      // Calculate amplitude from PCM data
+      _calculateAmplitude(data);
+      return data;
+    });
+  }
+
+  @override
   Future<String?> stop(String recorderId) async {
     final path = _path;
 
+    // Close amplitude stream controller
+    await _inputPcmController?.close();
+    _inputPcmController = null;
+
+    // Kill parecord first
     _parecordProcess?.kill();
     _parecordProcess = null;
-    _ffmpegProcess = null;
+
+    // Close ffmpeg stdin and wait for it to finish
+    if (_ffmpegProcess case final process?) {
+      // Wait for ffmpeg to finish writing
+      await process.exitCode;
+      _ffmpegProcess = null;
+    }
+
+    _path = null;
+
+    // Reset amplitude values
+    _currentAmplitude = -160.0;
+    _maxAmplitude = -160.0;
 
     _updateState(RecordState.stop);
 
@@ -162,12 +167,101 @@ class RecordLinux extends RecordPlatform {
   Future<void> cancel(String recorderId) async {
     final path = await stop(recorderId);
 
-    if (path != null) {
-      final file = File(path);
+    _deleteFile(path);
+  }
 
-      if (file.existsSync()) {
-        file.deleteSync();
-      }
+  @override
+  Future<List<InputDevice>> listInputDevices(String recorderId) async {
+    final outStreamCtrl = StreamController<List<int>>();
+
+    final out = <String>[];
+    outStreamCtrl.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((chunk) {
+      out.add(chunk);
+    });
+
+    try {
+      await _callPactl(
+        ['list', 'sources'],
+        recorderId: recorderId,
+        outStreamCtrl: outStreamCtrl,
+      );
+
+      return _parseInputDevices(out);
+    } finally {
+      outStreamCtrl.close();
+    }
+  }
+
+  @override
+  Stream<RecordState> onStateChanged(String recorderId) {
+    _stateStreamCtrl ??= StreamController.broadcast();
+    return _stateStreamCtrl!.stream;
+  }
+
+  void _deleteFile(String? path) {
+    if (path == null) return;
+
+    final file = File(path);
+    if (file.existsSync()) {
+      file.deleteSync();
+    }
+  }
+
+  Future<void> _supportedOrThrow(String recorderId, RecordConfig config) async {
+    final supported = await isEncoderSupported(recorderId, config.encoder);
+    if (!supported) {
+      throw Exception('${config.encoder} is not supported.');
+    }
+  }
+
+  List<String> _getParecordArgs(
+    RecordConfig config, {
+    String? path,
+    bool canEncode = false,
+  }) {
+    final numChannels = _getNumChannels(config);
+
+    final args = [
+      '--raw',
+      '--format=s16le',
+      '--rate=${config.sampleRate}',
+      '--channels=$numChannels',
+      '--latency-msec=100',
+      if (config.device != null) '--device=${config.device!.id}',
+      if (config.autoGain) '--property=auto_gain_control=1',
+      if (config.echoCancel) '--property=echo_cancellation=1',
+      if (config.noiseSuppress) '--property=noise_suppression=1',
+      if (canEncode) ...[
+        '--file-format=${config.encoder.name}',
+        if (path case final path?) path,
+      ],
+    ];
+
+    return args;
+  }
+
+  int _getNumChannels(RecordConfig config) {
+    return config.numChannels.clamp(1, 2);
+  }
+
+  List<String> _getFfmpegEncoderSettings(
+      AudioEncoder encoder, String path, int bitRate) {
+    switch (encoder) {
+      case AudioEncoder.aacLc:
+        return ['-c:a', 'aac', '-b:a', '${bitRate / 1000}k', path];
+      case AudioEncoder.wav:
+        return ['-c:a', 'pcm_s16le', '-f', 'wav', path];
+      case AudioEncoder.flac:
+        return ['-c:a', 'flac', path];
+      case AudioEncoder.opus:
+        return ['-c:a', 'libopus', '-b:a', '${bitRate / 1000}k', path];
+      case AudioEncoder.pcm16bits:
+        return ['-c:a', 'copy', '-f', 's16le', path];
+      default:
+        return [];
     }
   }
 
@@ -255,63 +349,87 @@ class RecordLinux extends RecordPlatform {
     return devices;
   }
 
-  @override
-  Future<List<InputDevice>> listInputDevices(String recorderId) async {
-    final outStreamCtrl = StreamController<List<int>>();
-
-    final out = <String>[];
-    outStreamCtrl.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen((chunk) {
-      out.add(chunk);
-    });
-
-    try {
-      await _callPactl(['list', 'sources'],
-          recorderId: recorderId, outStreamCtrl: outStreamCtrl);
-
-      return _parseInputDevices(out);
-    } finally {
-      outStreamCtrl.close();
-    }
-  }
-
-  @override
-  Stream<RecordState> onStateChanged(String recorderId) {
-    _stateStreamCtrl ??= StreamController(
-      onCancel: () {
-        _stateStreamCtrl?.close();
-        _stateStreamCtrl = null;
-      },
-    );
-
-    return _stateStreamCtrl!.stream;
-  }
-
-  List<String> _getEncoderSettings(
-      AudioEncoder encoder, String path, int bitRate) {
-    switch (encoder) {
-      case AudioEncoder.aacLc:
-        return ['-c:a', 'aac', '-b:a', '${bitRate / 1000}k', path];
-      case AudioEncoder.wav:
-        return ['-c:a', 'pcm_s16le', path];
-      case AudioEncoder.flac:
-        return ['-c:a', 'flac', path];
-      case AudioEncoder.opus:
-        return ['-c:a', 'libopus', '-b:a', '${bitRate / 1000}k', path];
-      default:
-        return [];
-    }
-  }
-
   void _updateState(RecordState state) {
     if (_state == state) return;
 
     _state = state;
 
-    if (_stateStreamCtrl?.hasListener ?? false) {
-      _stateStreamCtrl?.add(state);
+    if (_stateStreamCtrl case final controller? when controller.hasListener) {
+      controller.add(state);
     }
+  }
+
+  void _calculateAmplitude(Uint8List data) {
+    if (data.isEmpty) return;
+
+    // Convert bytes to 16-bit signed integers (little-endian)
+    double maxSample = 0;
+    for (int i = 0; i < data.length - 1; i += 2) {
+      // Combine two bytes into a 16-bit signed integer (little-endian)
+      int sample = data[i] | (data[i + 1] << 8);
+      // Convert unsigned to signed
+      if (sample > 32767) sample -= 65536;
+
+      double absSample = sample.abs().toDouble();
+      if (absSample > maxSample) {
+        maxSample = absSample;
+      }
+    }
+
+    // Calculate dBFS
+    if (maxSample > 0) {
+      _currentAmplitude = 20 * (log(maxSample / 32767.0) / ln10);
+    } else {
+      _currentAmplitude = -160.0;
+    }
+
+    // Update max amplitude
+    if (_currentAmplitude > _maxAmplitude) {
+      _maxAmplitude = _currentAmplitude;
+    }
+  }
+
+  /// Sets up ffmpeg to encode audio while monitoring amplitude.
+  ///
+  /// Audio flow: parecord (capture) -> amplitude calculation -> ffmpeg (encode)
+  /// - parecord: Captures raw PCM audio from the microphone
+  /// - amplitude calculation: Analyzes PCM samples for VU meter (doesn't modify audio)
+  /// - ffmpeg: Encodes the PCM data to the desired format (AAC, WAV, FLAC, etc.)
+  Future<void> _startFfmpegWithAmplitudeMonitoring(
+    RecordConfig config,
+    Process parecordProc,
+    String path,
+  ) async {
+    final ffmpegArgs = [
+      '-f',
+      's16le',
+      '-ar',
+      config.sampleRate.toString(),
+      '-ac',
+      '${_getNumChannels(config)}',
+      '-i',
+      '-',
+      ..._getFfmpegEncoderSettings(config.encoder, path, config.bitRate)
+    ];
+
+    _ffmpegProcess = await Process.start(_ffmpegBin, ffmpegArgs);
+
+    // Create a passthrough stream controller to intercept audio data
+    _inputPcmController = StreamController<List<int>>();
+
+    // Listen to raw PCM data from parecord:
+    // 1. Calculate amplitude for VU meter
+    // 2. Forward the unchanged PCM data to our stream controller
+    parecordProc.stdout.listen((data) {
+      _calculateAmplitude(Uint8List.fromList(data));
+
+      if (_inputPcmController case final ctrl? when !ctrl.isClosed) {
+        ctrl.add(data);
+      }
+    }, onDone: () => _inputPcmController?.close());
+
+    // Pipe the PCM data from our controller to ffmpeg for encoding
+    // This uses pipe() for proper backpressure handling
+    _inputPcmController!.stream.pipe(_ffmpegProcess!.stdin);
   }
 }

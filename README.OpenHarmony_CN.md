@@ -47,7 +47,7 @@ flutter pub get
 在以下版本中已测试通过
 
 1. Flutter: 3.27.5-ohos-0.0.1; SDK: 5.0.0(12); IDE: DevEco Studio: 5.1.0.828; ROM: 5.1.0.130 SP8;
-
+2. Flutter: 3.35.7-ohos-0.0.1; SDK: 6.0.1(21); IDE: DevEco Studio: 6.0.1.260; ROM: 6.0.0.120 SP6;
 
 ## 3. API
 
@@ -107,7 +107,8 @@ flutter pub get
 
 ## 5. 遗留问题
 
-getAmplitude无法返回录制时最大分贝openharmony无该api
+1.getAmplitude无法返回录制时最大分贝openharmony无该api
+2.当前鸿蒙端AVRecorder无法配合AudioInterruptionMode完成音频中断处理
 
 ## 6. 其他
 

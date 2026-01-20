@@ -27,6 +27,7 @@ class MediaRecorderDelegate extends RecorderDelegate {
   double _maxAmplitude = kMinAmplitude;
   web.AudioContext? _audioCtx;
   web.AnalyserNode? _analyser;
+  web.MediaStreamAudioSourceNode? _source;
 
   final OnStateChanged onStateChanged;
   RecordConfig? _config;
@@ -78,6 +79,12 @@ class MediaRecorderDelegate extends RecorderDelegate {
 
       try {
         _audioCtx?.resume();
+
+        if (_analyser case final analyser?) {
+          // Browsers may disconnet analyzer. Force reconnection.
+          _source?.disconnect();
+          _source?.connect(analyser);
+        }
       } catch (e) {
         debugPrint(e.toString());
       }
@@ -224,6 +231,10 @@ class MediaRecorderDelegate extends RecorderDelegate {
     await resetContext(_audioCtx, _mediaStream);
     _mediaStream = null;
     _audioCtx = null;
+
+    _source?.disconnect();
+    _source = null;
+
     _analyser = null;
 
     _chunks = [];
@@ -231,7 +242,9 @@ class MediaRecorderDelegate extends RecorderDelegate {
   }
 
   void _createAudioContext(RecordConfig config, web.MediaStream stream) {
-    final audioCtx = web.AudioContext();
+    final effectiveConfig = adjustConfig(stream, config);
+
+    final audioCtx = effectiveConfig.context;
 
     final source = audioCtx.createMediaStreamSource(stream);
 
@@ -243,6 +256,7 @@ class MediaRecorderDelegate extends RecorderDelegate {
     source.connect(analyser);
 
     _audioCtx = audioCtx;
+    _source = source;
     _analyser = analyser;
   }
 
@@ -252,10 +266,11 @@ class MediaRecorderDelegate extends RecorderDelegate {
 
     final bufferLength = analyser.frequencyBinCount; // Always fftSize / 2
     final dataArray = Float32List(bufferLength.toInt());
+    final jsArray = dataArray.toJS;
 
-    analyser.getFloatFrequencyData(dataArray.toJS);
+    analyser.getFloatFrequencyData(jsArray);
 
-    return dataArray
+    return jsArray.toDart
         .reduce((value, element) => math.max(value, element))
         .toDouble();
   }

@@ -1,10 +1,23 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:flutter/foundation.dart';
 import 'package:record_platform_interface/record_platform_interface.dart';
 import 'package:web/web.dart' as web;
 
 typedef OnStateChanged = void Function(RecordState state);
+
+class AdjustedConfig {
+  web.AudioContext context;
+  int numChannels;
+
+  AdjustedConfig({
+    required this.context,
+    required this.numChannels,
+  });
+
+  num get sampleRate => context.sampleRate;
+}
 
 abstract class RecorderDelegate {
   Future<void> dispose();
@@ -43,6 +56,37 @@ abstract class RecorderDelegate {
     return web.window.navigator.mediaDevices.getUserMedia(constraints).toDart;
   }
 
+  AdjustedConfig adjustConfig(
+    web.MediaStream mediaStream,
+    RecordConfig config,
+  ) {
+    final settings = _getTrackSettings(mediaStream);
+
+    final result = AdjustedConfig(
+      context: _adjustContext(settings),
+      numChannels: _adjustNumChannels(config, settings),
+    );
+
+    if (kDebugMode) {
+      if (config.numChannels != result.numChannels) {
+        debugPrint('Channels adjusted to ${result.numChannels}');
+      }
+      if (config.sampleRate != result.sampleRate) {
+        debugPrint('Sample rate adjusted to ${result.sampleRate}');
+      }
+    }
+
+    return result;
+  }
+
+  web.AudioContext getContext(
+    web.MediaStream mediaStream,
+    RecordConfig config,
+  ) {
+    final settings = _getTrackSettings(mediaStream);
+    return _adjustContext(settings);
+  }
+
   Future<void> resetContext(
     web.AudioContext? audioCtx,
     web.MediaStream? mediaStream,
@@ -64,8 +108,35 @@ abstract class RecorderDelegate {
           await ctx.close().toDart;
         }
       } catch (e) {
-        debugPrint(e.toString());
+        web.console.warn(e.toString().toJS);
       }
     }
+  }
+
+  /// Get actual track properties.
+  web.MediaTrackSettings _getTrackSettings(web.MediaStream mediaStream) {
+    final tracks = mediaStream.getAudioTracks().toDart;
+
+    if (tracks.isEmpty) {
+      throw Exception('No tracks. Unable to apply constraints.');
+    }
+
+    return tracks.first.getSettings();
+  }
+
+  web.AudioContext _adjustContext(web.MediaTrackSettings settings) {
+    // Check for sampleRate support (i.e. Firefox)
+    return settings.hasProperty('sampleRate'.toJS).toDart
+        ? web.AudioContext(
+            web.AudioContextOptions(sampleRate: settings.sampleRate.toDouble()),
+          )
+        : web.AudioContext();
+  }
+
+  int _adjustNumChannels(RecordConfig config, web.MediaTrackSettings settings) {
+    // Check for channelCount support (i.e. Safari)
+    return settings.hasProperty('channelCount'.toJS).toDart
+        ? settings.channelCount
+        : config.numChannels;
   }
 }

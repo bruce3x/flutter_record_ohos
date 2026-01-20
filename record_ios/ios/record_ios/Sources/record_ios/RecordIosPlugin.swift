@@ -124,12 +124,12 @@ public class RecordIosPlugin: NSObject, FlutterPlugin {
       let isRecording = recorder.isRecording()
       result(isRecording)
     case "hasPermission":
-      hasPermission(result)
+      let request = args["request"] as? Bool ?? true
+      hasPermission(request: request, result)
     case "getAmplitude":
       let amp = recorder.getAmplitude()
       result(amp)
     case "isEncoderSupported":
-      let args = call.arguments as! [String : Any]
       guard let encoder = args["encoder"] as? String else  {
         result(FlutterError(code: "record", message: "Call missing mandatory parameter encoder.", details: nil))
         return
@@ -147,21 +147,62 @@ public class RecordIosPlugin: NSObject, FlutterPlugin {
       m_recorders.removeValue(forKey: recorderId)
       recorder.dispose()
       result(nil)
+    case "ios.manageAudioSession":
+      guard let manage = args["manageAudioSession"] as? Bool else {
+        result(FlutterError(code: "record", message: "Failed to parse manageAudioSession from Flutter.", details: nil))
+        return
+      }
+      recorder.manageAudioSession(manage)
+      result(nil)
+    
+    case "ios.setAudioSessionActive":
+      guard let active = args["sessionActive"] as? Bool else {
+        result(FlutterError(code: "record", message: "Failed to parse sessionActive from Flutter.", details: nil))
+        return
+      }
+      
+      do {
+        try recorder.setAudioSessionActive(active)
+        result(nil)
+      } catch {
+        result(FlutterError(code: "record", message: error.localizedDescription, details: nil))
+      }
+      
+    case "ios.setAudioSessionCategory":
+      guard let category = args["category"] as? String else {
+        result(FlutterError(code: "stt", message: "Call missing mandatory parameter category.", details: nil))
+        return
+      }
+      guard let options = args["options"] as? [String] else  {
+        result(FlutterError(code: "stt", message: "Call missing mandatory parameter options.", details: nil))
+        return
+      }
+      
+      do {
+        try recorder.setAudioSessionCategory(toAVCategory(category), options: toAVCategoryOptions(options))
+        result(nil)
+      } catch {
+        result(FlutterError(code: "stt", message: error.localizedDescription, details: nil))
+      }
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
-  private func hasPermission(_ result: @escaping FlutterResult) {
+  private func hasPermission(request: Bool, _ result: @escaping FlutterResult) {
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized:
       result(true)
       break
     case .notDetermined:
-      AVCaptureDevice.requestAccess(for: .audio) { allowed in
-        DispatchQueue.main.async {
-          result(allowed)
+      if request {
+        AVCaptureDevice.requestAccess(for: .audio) { allowed in
+          DispatchQueue.main.async {
+            result(allowed)
+          }
         }
+      } else {
+        result(false)
       }
       break
     default:
@@ -181,9 +222,16 @@ public class RecordIosPlugin: NSObject, FlutterPlugin {
       device = Device(map: deviceMap)
     }
 
-    var iosConfig: IosConfig? = nil
+    var iosConfig: IosConfig
     if let iosConfigMap = args["iosConfig"] as? [String : Any] {
       iosConfig = IosConfig(map: iosConfigMap)
+    } else {
+      iosConfig = IosConfig(map: [:])
+    }
+    
+    var audioInterruption: AudioInterruptionMode = AudioInterruptionMode.pause
+    if let value = args["audioInterruption"] as? Int {
+      audioInterruption = AudioInterruptionMode(rawValue: value) ?? audioInterruption
     }
 
     let config = RecordConfig(
@@ -195,7 +243,9 @@ public class RecordIosPlugin: NSObject, FlutterPlugin {
       autoGain: args["autoGain"] as? Bool ?? false,
       echoCancel: args["echoCancel"] as? Bool ?? false,
       noiseSuppress: args["noiseSuppress"] as? Bool ?? false,
-      iosConfig: iosConfig
+      iosConfig: iosConfig,
+      audioInterruption: audioInterruption,
+      streamBufferSize: args["streamBufferSize"] as? Int
     )
     
     return config
@@ -221,6 +271,36 @@ public class RecordIosPlugin: NSObject, FlutterPlugin {
   private func getRecorder(recorderId: String) -> Recorder? {
     return m_recorders[recorderId]
   }
+  
+  private func toAVCategory(_ category: String) -> AVAudioSession.Category {
+      switch category {
+      case "ambient": return .ambient
+      case "playAndRecord": return .playAndRecord
+      case "playback": return .playback
+      case "record": return .record
+      case "soloAmbient": return .soloAmbient
+      default: return .playAndRecord
+      }
+    }
+
+    private func toAVCategoryOptions(_ options: [String]) -> AVAudioSession.CategoryOptions {
+      var result: AVAudioSession.CategoryOptions = []
+      
+      for option in options {
+        switch option {
+        case "mixWithOthers": result.insert(.mixWithOthers)
+        case "duckOthers": result.insert(.duckOthers)
+        case "interruptSpokenAudioAndMixWithOthers": result.insert(.interruptSpokenAudioAndMixWithOthers)
+        case "allowBluetooth": result.insert(.allowBluetooth)
+        case "allowBluetoothA2DP": result.insert(.allowBluetoothA2DP)
+        case "allowAirPlay": result.insert(.allowAirPlay)
+        case "defaultToSpeaker": result.insert(.defaultToSpeaker)
+        default: break
+        }
+      }
+
+      return result
+    }
 }
 
 public class StateStreamHandler: NSObject, FlutterStreamHandler {

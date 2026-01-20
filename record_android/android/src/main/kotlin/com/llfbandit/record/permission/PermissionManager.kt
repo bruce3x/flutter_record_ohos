@@ -7,49 +7,51 @@ import androidx.core.app.ActivityCompat
 import io.flutter.plugin.common.PluginRegistry.RequestPermissionsResultListener
 
 class PermissionManager : RequestPermissionsResultListener {
-    private var resultCallback: PermissionResultCallback? = null
-    private var activity: Activity? = null
-    fun setActivity(activity: Activity?) {
-        this.activity = activity
-    }
+  private var resultCallback: PermissionResultCallback? = null
+  private var activity: Activity? = null
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ): Boolean {
-        if (requestCode == RECORD_AUDIO_REQUEST_CODE && resultCallback != null) {
-            val granted =
-                grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-            resultCallback!!.onResult(granted)
-            resultCallback = null
-            return true
-        }
-        return false
-    }
+  fun setActivity(activity: Activity?) {
+    this.activity = activity
+  }
 
-    fun hasPermission(resultCallback: PermissionResultCallback) {
-        if (activity == null) {
-            resultCallback.onResult(false)
-            return
-        }
-        if (!isPermissionGranted(activity!!)) {
-            this.resultCallback = resultCallback
-            ActivityCompat.requestPermissions(
-                activity!!, arrayOf(Manifest.permission.RECORD_AUDIO),
-                RECORD_AUDIO_REQUEST_CODE
-            )
-        } else {
-            resultCallback.onResult(true)
-        }
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<String>,
+    grantResults: IntArray
+  ): Boolean {
+    if (requestCode == RECORD_AUDIO_REQUEST_CODE && resultCallback != null) {
+      val granted =
+        grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+      resultCallback!!.onResult(granted)
+      resultCallback = null
+      return true
     }
+    return false
+  }
 
-    private fun isPermissionGranted(activity: Activity): Boolean {
-        val result = ActivityCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO)
-        return result == PackageManager.PERMISSION_GRANTED
+  fun hasPermission(request: Boolean = true, resultCallback: PermissionResultCallback) {
+    if (activity == null) {
+      resultCallback.onResult(false)
+      return
     }
+    val isGranted = isPermissionGranted(activity!!)
+    if (!isGranted && request) {
+      this.resultCallback = resultCallback
+      ActivityCompat.requestPermissions(
+        activity!!, arrayOf(Manifest.permission.RECORD_AUDIO),
+        RECORD_AUDIO_REQUEST_CODE
+      )
+    } else {
+      resultCallback.onResult(isGranted)
+    }
+  }
 
-    companion object {
-        private const val RECORD_AUDIO_REQUEST_CODE = 1001
-    }
+  private fun isPermissionGranted(activity: Activity): Boolean {
+    val result = ActivityCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO)
+    return result == PackageManager.PERMISSION_GRANTED
+  }
+
+  companion object {
+    private const val RECORD_AUDIO_REQUEST_CODE = 1001
+  }
 }

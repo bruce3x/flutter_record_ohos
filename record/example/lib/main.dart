@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -34,6 +36,15 @@ class _MyAppState extends State<MyApp> {
                   child: AudioPlayer(
                     source: audioPath!,
                     onDelete: () {
+                      if (!kIsWeb) {
+                        try {
+                          File(audioPath!).deleteSync();
+                        } catch (_) {
+                          // Ignored
+                        }
+                      }
+
+                      setState(() => audioPath = null);
                       setState(() => showPlayer = false);
                     },
                   ),

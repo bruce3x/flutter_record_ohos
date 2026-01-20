@@ -1,3 +1,27 @@
+## Upcoming
+* feat: Add `request` parameter to `hasPermission()` method to check permission status without requesting.
+
+## 1.2.2
+* fix: WAVE header for big files (RAM pressure & truncated integer).
+
+## 1.2.1
+* fix: Analyser/amplitude disconnected after pause.
+
+## 1.2.0
+* feat: Add stream buffer size option.
+
+## 1.1.9
+* fix: (Regression on) Fallback to browser actual capabilities for sampleRate when using stream.
+
+## 1.1.8
+* fix: Fallback to browser actual capabilities for channelCount.
+
+## 1.1.7
+* fix: Fallback to browser actual capabilities for sampleRate.
+
+## 1.1.6
+* fix: Amplitude not reported in WASM mode.
+
 ## 1.1.5
 * feat: Improve compatibility for AAC encoders with browsers.
 * fix: Check on loaded `js_webm_duration_fix.js` file.

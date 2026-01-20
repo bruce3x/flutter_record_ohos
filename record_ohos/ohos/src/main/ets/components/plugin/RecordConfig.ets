@@ -20,8 +20,10 @@ export class RecordConfig {
   sampleRate: number = 0;
   numChannels: number = 0;
   autoGain: boolean = false;
-  echoCancel: Boolean = false;
-  noiseSuppress: Boolean = false;
-  useLegacy: Boolean = false;
-  muteAudio: Boolean = false;
+  echoCancel: boolean = false;
+  noiseSuppress: boolean = false;
+  useLegacy: boolean = false;
+  muteAudio: boolean = false;
+  streamBufferSize?: number;
+  enableBackgroundRecording: boolean = true;
 }
