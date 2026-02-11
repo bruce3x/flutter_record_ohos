@@ -1,3 +1,14 @@
+## Upcoming
+* feat: Add `request` parameter to `hasPermission()` method to check permission status without requesting.
+
+## 1.4.0
+* feat: Add AudioInterruptionMode to `RecordConfig`.
+* feat: Add stream buffer size option.
+* feat: Add iOS specific methods for `AVAudioSession`.
+
+## 1.3.0
+* feat: Add `audioManagerMode` and `speakerphone` options to `AndroidRecordConfig`.
+
 ## 1.2.0
 * feat: Add `IosRecordConfig`.
 * feat: Update `AndroidRecordConfig`.

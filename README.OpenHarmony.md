@@ -46,7 +46,7 @@ For use cases [record/example](/record/example/lib/main.dart).
 This document is verified based on the following versions:
 
 1. Flutter: 3.27.5-ohos-0.0.1; SDK: 5.0.0(12); IDE: DevEco Studio: 5.1.0.828; ROM: 5.1.0.130 SP8;
-
+2. Flutter: 3.35.7-ohos-0.0.1; SDK: 6.0.1(21); IDE: DevEco Studio: 6.0.1.260; ROM: 6.0.0.120 SP6;
 
 ## 3. API
 
@@ -106,8 +106,8 @@ This document is verified based on the following versions:
 
 ## 5. Known Issues
 
-getAmplitude Unable to return the maximum decibel recorded, OpenHarmony does not have this API.
-
+1.getAmplitude Unable to return the maximum decibel recorded, OpenHarmony does not have this API.
+2.Currently, the AVRecorder on HarmonyOS cannot handle audio interruptions in conjunction with AudioInterruptionMode.
 ## 6. Others
 
 

@@ -40,7 +40,8 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
         this.createRecorder(recorderId);
         result.success(null);
       } catch (e) {
-        result.error(this.TAG + " record", "Cannot create recording configuration.", e.message);
+        const error = e as Error;
+        result.error(this.TAG + " record", "Cannot create recording configuration.", error.message);
       }
       return;
     }
@@ -65,7 +66,8 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
             recorder?.startRecordingToStream(config, result);
           })
         } catch (e) {
-          result.error(this.TAG + " record", "Cannot create recording configuration.", e)
+          const error = e as Error;
+          result.error(this.TAG + " record", "Cannot create recording configuration.", error.message)
         }
         break;
       case "stop":
@@ -109,21 +111,28 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
   };
 
   getRecordConfig(call: MethodCall): RecordConfig {
-    let config = call.argument("androidConfig") as Map<string, Object>;
-    const recordConfig = new RecordConfig();
-    recordConfig.path = call.argument("path");
-    recordConfig.encoder = Utils.firstNonNull(call.argument("encoder"), "aacLc");
-    recordConfig.bitRate = Utils.firstNonNull(call.argument("bitRate"), 128000);
-    recordConfig.sampleRate = Utils.firstNonNull(call.argument("sampleRate"), 44100);
-    recordConfig.numChannels = Utils.firstNonNull(call.argument("numChannels"), 2);
-    recordConfig.autoGain = Utils.firstNonNull(call.argument("autoGain"), false);
-    recordConfig.echoCancel = Utils.firstNonNull(call.argument("echoCancel"), false);
-    recordConfig.noiseSuppress = Utils.firstNonNull(call.argument("noiseSuppress"), false);
-    let isMuteAudio: boolean = false;
-    isMuteAudio = config?.get("muteAudio") as boolean;
-    recordConfig.muteAudio = isMuteAudio;
-    return recordConfig;
-  }
+      let config = call.argument("androidConfig") as Map<string, Object>;
+      const recordConfig = new RecordConfig();
+      recordConfig.path = call.argument("path");
+      recordConfig.encoder = Utils.firstNonNull(call.argument("encoder"), "aacLc");
+      recordConfig.bitRate = Utils.firstNonNull(call.argument("bitRate"), 128000);
+      recordConfig.sampleRate = Utils.firstNonNull(call.argument("sampleRate"), 44100);
+      recordConfig.numChannels = Utils.firstNonNull(call.argument("numChannels"), 2);
+      recordConfig.autoGain = Utils.firstNonNull(call.argument("autoGain"), false);
+      recordConfig.echoCancel = Utils.firstNonNull(call.argument("echoCancel"), false);
+      recordConfig.noiseSuppress = Utils.firstNonNull(call.argument("noiseSuppress"), false);
+      let isMuteAudio: boolean = false;
+      if (config) {
+        isMuteAudio = config.get("muteAudio") as boolean ?? false;
+      }
+      recordConfig.muteAudio = isMuteAudio;
+      const streamBufferSize = call.argument("streamBufferSize") as number;
+      if (streamBufferSize !== undefined && streamBufferSize !== null) {
+        recordConfig.streamBufferSize = streamBufferSize;
+      }
+      recordConfig.enableBackgroundRecording = Utils.firstNonNull(call.argument("enableBackgroundRecording"), true);
+      return recordConfig;
+    }
 
   createRecorder(recorderId: string): void {
     let recorder: RecorderWrapper = new RecorderWrapper(recorderId, this.messenger);

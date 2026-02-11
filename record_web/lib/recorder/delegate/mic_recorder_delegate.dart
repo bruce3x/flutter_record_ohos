@@ -112,37 +112,12 @@ class MicRecorderDelegate extends RecorderDelegate {
 
   Future<void> _start(RecordConfig config, {bool isStream = false}) async {
     final mediaStream = await initMediaStream(config);
-    _mediaStream = mediaStream;
 
-    // TODO: Remove Firefox detection to better handle sample rate support with
-    // track constraints (failed to convert ConstaintULong for now).
-    final isFirefox =
-        web.window.navigator.userAgent.toLowerCase().contains('firefox');
-    final context = switch (isFirefox) {
-      true => web.AudioContext(),
-      false => web.AudioContext(
-          web.AudioContextOptions(sampleRate: config.sampleRate.toDouble()),
-        ),
-    };
+    final context = getContext(mediaStream, config);
 
     final source = context.createMediaStreamSource(mediaStream);
 
-    // TODO Remove record.worklet.js from assets and use it from lib sources.
-    // This will avoid to propagate it on non web platforms.
-    await context.audioWorklet
-        .addModule('assets/packages/record_web/assets/js/record.worklet.js')
-        .toDart;
-
-    final workletNode = web.AudioWorkletNode(
-      context,
-      'recorder.worklet',
-      web.AudioWorkletNodeOptions(
-        parameterData: {
-          'numChannels'.toJS: config.numChannels.toJS,
-          'sampleRate'.toJS: config.sampleRate.toJS,
-        }.jsify()! as JSObject,
-      ),
-    );
+    final workletNode = await _createWorkletNode(context, config);
 
     source.connect(workletNode)?.connect(context.destination);
 
@@ -151,7 +126,7 @@ class MicRecorderDelegate extends RecorderDelegate {
 
       if (config.encoder == AudioEncoder.wav) {
         _encoder = WavEncoder(
-          sampleRate: config.sampleRate,
+          sampleRate: config.sampleRate.toInt(),
           numChannels: config.numChannels,
         );
       } else if (config.encoder == AudioEncoder.pcm16bits) {
@@ -173,6 +148,27 @@ class MicRecorderDelegate extends RecorderDelegate {
     _mediaStream = mediaStream;
 
     onStateChanged(RecordState.record);
+  }
+
+  Future<web.AudioWorkletNode> _createWorkletNode(
+    web.AudioContext context,
+    RecordConfig config,
+  ) async {
+    await context.audioWorklet
+        .addModule('assets/packages/record_web/assets/js/record.worklet.js')
+        .toDart;
+
+    return web.AudioWorkletNode(
+      context,
+      'recorder.worklet',
+      web.AudioWorkletNodeOptions(
+        parameterData: {
+          'numChannels'.toJS: config.numChannels.toJS,
+          'sampleRate'.toJS: config.sampleRate.toJS,
+          'streamBufferSize'.toJS: (config.streamBufferSize ?? 2048).toJS,
+        }.jsify()! as JSObject,
+      ),
+    );
   }
 
   void _onMessage(web.MessageEvent event) {

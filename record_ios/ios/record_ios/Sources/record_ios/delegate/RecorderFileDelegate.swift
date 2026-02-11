@@ -2,12 +2,16 @@ import AVFoundation
 import Foundation
 
 class RecorderFileDelegate: NSObject, AudioRecordingFileDelegate, AVAudioRecorderDelegate {
+  var config: RecordConfig?
+  
   private var audioRecorder: AVAudioRecorder?
   private var path: String?
   private var onPause: () -> ()
   private var onStop: () -> ()
+  private let manageAudioSession: Bool
   
-  init(onPause: @escaping () -> (), onStop: @escaping () -> ()) {
+  init(manageAudioSession: Bool, onPause: @escaping () -> (), onStop: @escaping () -> ()) {
+    self.manageAudioSession = manageAudioSession
     self.onPause = onPause
     self.onStop = onStop
   }
@@ -15,7 +19,7 @@ class RecorderFileDelegate: NSObject, AudioRecordingFileDelegate, AVAudioRecorde
   func start(config: RecordConfig, path: String) throws {
     try deleteFile(path: path)
 
-    try initAVAudioSession(config: config)
+    try initAVAudioSession(config: config, manageAudioSession: manageAudioSession)
 
     let url = URL(fileURLWithPath: path)
 
@@ -29,6 +33,7 @@ class RecorderFileDelegate: NSObject, AudioRecordingFileDelegate, AVAudioRecorde
     
     audioRecorder = recorder
     self.path = path
+    self.config = config
   }
 
   func stop(completionHandler: @escaping (String?) -> ()) {
@@ -39,6 +44,7 @@ class RecorderFileDelegate: NSObject, AudioRecordingFileDelegate, AVAudioRecorde
     onStop()
     
     path = nil
+    config = nil
   }
   
   func pause() {

@@ -1,18 +1,10 @@
 import AVFoundation
 
 extension AudioRecordingDelegate {
-  func initAVAudioSession(config: RecordConfig) throws {
-    if !(config.iosConfig?.manageAudioSession ?? false) {
-      return
-    }
+  func initAVAudioSession(config: RecordConfig, manageAudioSession: Bool) throws {
+    let manage = manageAudioSession && config.iosConfig.manageAudioSession
 
     let audioSession = AVAudioSession.sharedInstance()
-
-    do {
-        try audioSession.setCategory(.playAndRecord, options: AVAudioSession.CategoryOptions(config.iosConfig?.categoryOptions ?? []))
-    } catch {
-      throw RecorderError.error(message: "Failed to start recording", details: "setCategory: \(error.localizedDescription)")
-    }
     
     do {
       try audioSession.setPreferredSampleRate((config.sampleRate <= 48000) ? Double(config.sampleRate) : 48000.0)
@@ -22,16 +14,24 @@ extension AudioRecordingDelegate {
     
     if #available(iOS 14.5, *) {
       do {
-        try audioSession.setPrefersNoInterruptionsFromSystemAlerts(true)
+        try audioSession.setPrefersNoInterruptionsFromSystemAlerts(config.audioInterruption == AudioInterruptionMode.none)
       } catch {
         throw RecorderError.error(message: "Failed to start recording", details: "setPrefersNoInterruptionsFromSystemAlerts: \(error.localizedDescription)")
       }
     }
     
-    do {
-      try audioSession.setActive(true, options: .notifyOthersOnDeactivation) // Must be done before setting channels and others
-    } catch {
-      throw RecorderError.error(message: "Failed to start recording", details: "setActive: \(error.localizedDescription)")
+    if manage {
+      do {
+          try audioSession.setCategory(.playAndRecord, options: AVAudioSession.CategoryOptions(config.iosConfig.categoryOptions))
+      } catch {
+        throw RecorderError.error(message: "Failed to start recording", details: "setCategory: \(error.localizedDescription)")
+      }
+
+      do {
+        try audioSession.setActive(true, options: .notifyOthersOnDeactivation) // Must be done before setting channels and others
+      } catch {
+        throw RecorderError.error(message: "Failed to start recording", details: "setActive: \(error.localizedDescription)")
+      }
     }
     
     do {
@@ -64,8 +64,32 @@ extension AudioRecordingDelegate {
       return
     }
     
+    guard let config = self.config else {
+      return
+    }
+  
     if type == AVAudioSession.InterruptionType.began {
-      pause()
+      if config.audioInterruption != AudioInterruptionMode.none {
+        pause()
+      }
+    } else if type == AVAudioSession.InterruptionType.ended {
+      if config.audioInterruption == AudioInterruptionMode.pauseResume {
+        guard let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt else {
+          return
+        }
+        let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
+
+        if options.contains(.shouldResume) {
+          do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            try resume()
+          } catch {
+            stop { path in }
+          }
+        } else {
+          stop { path in }
+        }
+      }
     }
   }
 

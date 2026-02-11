@@ -10,6 +10,8 @@ class Recorder {
   
   private var delegate: AudioRecordingDelegate?
   
+  private var manageAudioSession = true
+  
   init(stateEventHandler: StateStreamHandler, recordEventHandler: RecordStreamHandler) {
     m_stateEventHandler = stateEventHandler
     m_recordEventHandler = recordEventHandler
@@ -17,6 +19,8 @@ class Recorder {
 
   func dispose() {
     stop(completionHandler: {(path) -> () in })
+    
+    manageAudioSession = true
   }
   
   func start(config: RecordConfig, path: String) throws {
@@ -30,6 +34,7 @@ class Recorder {
     }
     
     let delegate = RecorderFileDelegate(
+      manageAudioSession: manageAudioSession,
       onPause: {() -> () in self.updateState(RecordState.pause)},
       onStop: {() -> () in self.updateState(RecordState.stop)}
     )
@@ -52,6 +57,7 @@ class Recorder {
     }
     
     let delegate = RecorderStreamDelegate(
+      manageAudioSession: manageAudioSession,
       onPause: {() -> () in self.updateState(RecordState.pause)},
       onStop: {() -> () in self.updateState(RecordState.stop)}
     )
@@ -69,6 +75,9 @@ class Recorder {
         completionHandler(path)
         self.updateState(RecordState.stop)
       })
+    } else {
+      completionHandler(nil)
+      updateState(RecordState.stop)
     }
   }
   
@@ -119,6 +128,20 @@ class Recorder {
       try delegate?.cancel()
     }
   }
+  
+  func manageAudioSession(_ manage: Bool) {
+    manageAudioSession = manage
+  }
+  
+  func setAudioSessionActive(_ active: Bool) throws {
+    let audioSession = AVAudioSession.sharedInstance()
+    try audioSession.setActive(active)
+  }
+  
+  func setAudioSessionCategory(_ category: AVAudioSession.Category, options: AVAudioSession.CategoryOptions) throws {
+    let audioSession = AVAudioSession.sharedInstance()
+    try audioSession.setCategory(category, options: options)
+  }
 
   private func updateState(_ state: RecordState) {
     if (m_state == state) {
@@ -137,8 +160,9 @@ class Recorder {
   func isEncoderSupported(_ encoder: String) -> Bool {
     switch(encoder) {
     case AudioEncoder.aacLc.rawValue,
-      AudioEncoder.aacEld.rawValue, /*"aacHe", "amrNb", "amrWb", "opus",*/
+      AudioEncoder.aacEld.rawValue, /*"aacHe", "amrNb", "amrWb",*/
       AudioEncoder.flac.rawValue,
+      AudioEncoder.opus.rawValue,
       AudioEncoder.pcm16bits.rawValue,
       AudioEncoder.wav.rawValue:
       return true

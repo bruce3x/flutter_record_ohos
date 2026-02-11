@@ -1,7 +1,11 @@
 name: record_workspace
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ^3.5.0
+
+publish_to: none
 
 dev_dependencies:
-  melos: ^6.0.0
+  melos: ^7.0.0
+
+

@@ -8,13 +8,13 @@ No external dependencies:
 - On web, well... your browser! (and its underlying platform).
 
 External dependencies:
-- On linux, encoding is provided by `parecord` and `ffmpeg`. It **must** be installed separately.
+- On linux, encoding is provided by `parecord`, `pactl` and `ffmpeg`. It **must** be installed separately.
 
 ## Platform feature parity matrix
 | Feature          | Android       | iOS             | web     | Windows    | macOS  | linux
 |------------------|---------------|-----------------|---------|------------|-------|-----------
 | pause/resume     | ✔️            |   ✔️             | ✔️     |      ✔️    | ✔️    |  ✔️
-| amplitude(dBFS)  | ✔️            |   ✔️             |  ✔️     |    ✔️     |  ✔️   |
+| amplitude(dBFS)  | ✔️            |   ✔️             |  ✔️     |    ✔️     |  ✔️   |  ✔️
 | permission check | ✔️            |   ✔️             |  ✔️    |            |  ✔️   |
 | num of channels  | ✔️            |   ✔️             |  ✔️    |    ✔️      |  ✔️   |  ✔️
 | device selection | ✔️ 1 / 2      | (auto BT/mic)    |  ✔️    |    ✔️      |  ✔️   |  ✔️
@@ -30,7 +30,7 @@ External dependencies:
 | aacHe           | ✔️            |         |   ?     |         |         |   
 | amrNb           | ✔️            |         |  ?      |   ✔️    |         |  
 | amrWb           | ✔️            |         |  ?      |          |        |  
-| opus            | ✔️            |         |  ?    |         |         |  ✔️ 
+| opus            | ✔️            |   ✔️ 4    |  ?       |         |         |  ✔️ 
 | wav             | ✔️ 2          |   ✔️    |   ✔️   |    ✔️    |   ✔️  |   ✔️ 
 | flac            | ✔️ 2          |    ✔️    |  ?     |  ✔️     |   ✔️   |   ✔️
 | pcm16bits       | ✔️ 2          |   ✔️    |  ✔️    |   ✔️    |  ✔️    |  
@@ -51,14 +51,13 @@ wav and pcm16bits are provided by the package directly.
 | Encoder         | Android    | iOS     | web     | Windows | macOS   | linux
 |-----------------|------------|---------|---------|---------|---------|---------
 | aacLc       *   | ✔️ 2      |         |          |         |         |  
-| aacEld      *   | ✔️ 2      |         |          |         |         | 
-| aacHe       *   | ✔️ 2      |         |          |         |         |  
-| pcm16bits       | ✔️ 2      |  ✔️    |   ✔️    |  ✔️     | ✔️     |  
+| pcm16bits       | ✔️ 2      |  ✔️    |   ✔️    |  ✔️     | ✔️     | ✔️
 
 \* AAC is streamed with raw AAC with ADTS headers, so it's directly readable through a file!  
 1. Bluetooth telephony device link (SCO) is automatically done but there's no phone call management.
 2. Unsupported on legacy Android recorder.
 3. Stream mode only.
+4. Opus in CAF container. This means that your file will be playable only on iOS platforms.
 
 ## Usage
 
@@ -75,6 +74,12 @@ if (await record.hasPermission()) {
   final stream = await record.startStream(const RecordConfig(encoder: AudioEncoder.pcm16bits));
 }
 
+// Check permission status without requesting (useful for UI state)
+final hasPermission = await record.hasPermission(request: false);
+if (!hasPermission) {
+  // Show permission request UI, then call hasPermission() to request
+}
+
 // Stop recording...
 final path = await record.stop();
 // ... or cancel it (and implicitly remove file/blob).
@@ -85,12 +90,15 @@ record.dispose(); // As always, don't forget this one.
 
 ## Setup, permissions and others
 
+Background recording: See [docs](https://github.com/llfbandit/record/blob/master/doc/bg_recording.md).
+
 ### Android
 [Setup](https://github.com/llfbandit/record/blob/master/record_android/README.md).
 
 - min SDK: 23 (amrNb/amrWb: 26, Opus: 29)
 
 ### iOS
+Add this to the ios/Runner/Info.plist file:
 ```xml
 <key>NSMicrophoneUsageDescription</key>
 <string>Some message to describe why you need this permission</string>
@@ -98,6 +106,7 @@ record.dispose(); // As always, don't forget this one.
 - min SDK: 12.0
 
 ### macOS
+Add this to the macos/Runner/Info.plist file:
 ```xml
 <key>NSMicrophoneUsageDescription</key>
 <string>Some message to describe why you need this permission</string>
@@ -111,3 +120,15 @@ record.dispose(); // As always, don't forget this one.
 ```
 
 - min SDK: 10.15
+
+### Linux
+
+`parecord`, `pactl` and `ffmpeg` dependencies are required and widely available on your system.
+
+`parecord`: Used for audio input.
+`pactl`: Used for utility methods like getting available devices.
+`ffmpeg`: Used for encoding and output.
+
+On Ubuntu 24.04.3 LTS, you can install them using:
+```bash
+sudo apt install pulseaudio-utils ffmpeg

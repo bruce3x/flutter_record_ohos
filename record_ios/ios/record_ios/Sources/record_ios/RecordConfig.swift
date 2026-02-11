@@ -12,6 +12,12 @@ public enum AudioEncoder: String {
   case wav = "wav"
 }
 
+public enum AudioInterruptionMode: Int {
+  case none = 0
+  case pause = 1
+  case pauseResume = 2
+}
+
 public class RecordConfig {
   let encoder: String
   let bitRate: Int
@@ -21,7 +27,9 @@ public class RecordConfig {
   let autoGain: Bool
   let echoCancel: Bool
   let noiseSuppress: Bool
-  let iosConfig: IosConfig?
+  let iosConfig: IosConfig
+  let audioInterruption: AudioInterruptionMode
+  let streamBufferSize: Int?
 
   init(encoder: String,
        bitRate: Int,
@@ -31,7 +39,9 @@ public class RecordConfig {
        autoGain: Bool = false,
        echoCancel: Bool = false,
        noiseSuppress: Bool = false,
-       iosConfig: IosConfig? = nil
+       iosConfig: IosConfig,
+       audioInterruption: AudioInterruptionMode = AudioInterruptionMode.pause,
+       streamBufferSize: Int?
   ) {
     self.encoder = encoder
     self.bitRate = bitRate
@@ -42,6 +52,8 @@ public class RecordConfig {
     self.echoCancel = echoCancel
     self.noiseSuppress = noiseSuppress
     self.iosConfig = iosConfig
+    self.audioInterruption = audioInterruption
+    self.streamBufferSize = streamBufferSize
   }
 }
 
@@ -80,7 +92,13 @@ struct IosConfig {
       case "duckOthers":
         AVAudioSession.CategoryOptions.duckOthers
       case "allowBluetooth":
+        #if compiler(>=6.2)
+        // For XCode 26.0+, Swift 6.2 version
+        AVAudioSession.CategoryOptions.allowBluetoothHFP
+        #else
+        // Deprecated in 26.0, not 8.0. Thanks Apple!
         AVAudioSession.CategoryOptions.allowBluetooth
+        #endif
       case "defaultToSpeaker":
         AVAudioSession.CategoryOptions.defaultToSpeaker
       case "interruptSpokenAudioAndMixWithOthers":

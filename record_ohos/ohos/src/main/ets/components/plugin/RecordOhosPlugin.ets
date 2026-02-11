@@ -19,8 +19,10 @@ import {
   FlutterPluginBinding,
   MethodChannel,
 } from '@ohos/flutter_ohos';
+import common from '@ohos.app.ability.common';
 import { MethodCallHandlerImpl } from './MethodCallHandlerImpl';
-import PermissionManager from '../permission/PermissionManager'
+import PermissionManager from '../permission/PermissionManager';
+import { BackgroundTaskManagerUtil } from './BackgroundTaskManager';
 
 export default class RecordOhosPlugin implements FlutterPlugin, AbilityAware {
   private readonly TAG: string = 'RecordOhosPlugin';
@@ -54,6 +56,8 @@ export default class RecordOhosPlugin implements FlutterPlugin, AbilityAware {
   onAttachedToAbility(binding: AbilityPluginBinding): void {
     this.abilityBinding = binding;
     this.permissionManager.setUIAbility(this.abilityBinding.getAbility());
+    const context = this.abilityBinding.getAbility().context as common.Context;
+    BackgroundTaskManagerUtil.setContext(context);
   }
 
   onDetachedFromAbility(): void {

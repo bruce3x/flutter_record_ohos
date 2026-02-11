@@ -1,3 +1,38 @@
+## Upcoming
+* feat: Add `request` parameter to `hasPermission()` method to check permission status without requesting.
+
+## 1.4.5
+* fix: WAVE header for files larger than 2GB.
+
+## 1.4.4
+* fix: crash when notify a notification with a background service on devices below Android 8.0.
+* fix: Update build config.
+
+## 1.4.3
+* fix: Missing notification channel when using AndroidService.
+
+## 1.4.2
+* fix: Flac recording failure by isolating CSD frame skipping.
+
+## 1.4.1
+* fix: Calling stop never ends when not recording.
+* fix: Update max amplitude when streaming.
+* fix: AudioRecord calls the wrong method to read shorts.
+
+## 1.4.0
+* feat: Add AudioInterruptionMode to `RecordConfig`.
+* feat: Add stream buffer size option.
+* feat: Allow background recording.
+* fix: malformed AAC on Android.
+
+## 1.3.3
+* fix: Gradle compile SDK to 34.
+
+## 1.3.2
+* fix: Pause state accuracy.
+* fix: AAC ADTS streaming.
+* feat: Add `audioManagerMode` and `speakerphone` options to mitigate echo cancellation issues with specific devices. (Thanks to @keyur2maru for the original PR)
+
 ## 1.3.1
 * fix: Stop does not complete when called immediately after startStream.
 * fix: No static method `addLast`.

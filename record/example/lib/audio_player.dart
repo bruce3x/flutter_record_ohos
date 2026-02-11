@@ -38,15 +38,15 @@ class AudioPlayerState extends State<AudioPlayer> {
   void initState() {
     _playerStateChangedSubscription =
         _audioPlayer.onPlayerComplete.listen((state) async {
-      await stop();
-    });
+          await stop();
+        });
     _positionChangedSubscription = _audioPlayer.onPositionChanged.listen(
-      (position) => setState(() {
+          (position) => setState(() {
         _position = position;
       }),
     );
     _durationChangedSubscription = _audioPlayer.onDurationChanged.listen(
-      (duration) => setState(() {
+          (duration) => setState(() {
         _duration = duration;
       }),
     );
@@ -111,16 +111,19 @@ class AudioPlayerState extends State<AudioPlayer> {
       color = theme.primaryColor.withValues(alpha: 0.1);
     }
 
+
     return ClipOval(
       child: Material(
         color: color,
         child: InkWell(
           child:
-              SizedBox(width: _controlSize, height: _controlSize, child: icon),
+          SizedBox(width: _controlSize, height: _controlSize, child: icon),
           onTap: () {
             if (_audioPlayer.state == ap.PlayerState.playing) {
               pause();
-            } else {
+            } else if(_audioPlayer.state == ap.PlayerState.paused){
+              resume();
+            } else{
               play();
             }
           },
@@ -164,6 +167,11 @@ class AudioPlayerState extends State<AudioPlayer> {
 
   Future<void> pause() async {
     await _audioPlayer.pause();
+    setState(() {});
+  }
+
+  Future<void> resume() async {
+    await _audioPlayer.resume();
     setState(() {});
   }
 

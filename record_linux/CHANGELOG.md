@@ -1,3 +1,16 @@
+## 1.2.1
+* fix: Bad state: StreamSink is bound to a stream error when stopping recording.
+
+## 1.2.0
+* feat: Implement amplitude (dBFS)
+
+## 1.1.1
+* fix: nullify state stream controller when disposing and make it as broadcast controller.
+
+## 1.1.0
+* feat: Allow pcm16bits streaming.
+* chore: code cleanup.
+
 ## 1.0.0
 * fix: use PulseAudio recorder (parecord) instead of fmedia as library.
 
