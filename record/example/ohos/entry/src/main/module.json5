@@ -28,7 +28,8 @@
       {
         "name": "EntryAbility",
         "backgroundModes": [
-          "audioRecording"
+          "audioRecording",
+          "audioPlayback"
         ],
         "srcEntry": "./ets/entryability/EntryAbility.ets",
         "description": "$string:EntryAbility_desc",
@@ -65,7 +66,7 @@
       },
       {
         "name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
-        "reason": "$string:reason",
+        "reason": "$string:background_running_reason",
         "usedScene": {
           "when": "always",
           "abilities": [
