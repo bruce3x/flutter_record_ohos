@@ -35,12 +35,10 @@ export class MediaRecorder implements IRecorder {
   isRecording: boolean = false;
   isPaused: boolean = false;
   private recorderStateStreamHandler: RecorderStateStreamHandler | null = null;
-  private backgroundTaskManager: BackgroundTaskManagerUtil;
 
   constructor(recorderStateStreamHandler: RecorderStateStreamHandler,
     recorderRecordStreamHandler: RecorderRecordStreamHandler) {
     this.recorderStateStreamHandler = recorderStateStreamHandler;
-    this.backgroundTaskManager = BackgroundTaskManagerUtil.getInstance();
   }
 
   getAmplitude(): Array<number> {
@@ -74,22 +72,7 @@ export class MediaRecorder implements IRecorder {
     } else {
       this.realStartRecording(config);
     }
-    if (config.enableBackgroundRecording) {
-      this.requestBackgroundAudioTask();
-    }
-  }
 
-  private async requestBackgroundAudioTask(): Promise<void> {
-    try {
-      const result = await this.backgroundTaskManager.requestBackgroundTask();
-      if (result) {
-        console.info(`${this.TAG}: Background audio task started successfully.`);
-      } else {
-        console.warn(`${this.TAG}: Failed to start background audio task.`);
-      }
-    } catch (error) {
-      console.error(`${this.TAG}: Error requesting background audio task: ${JSON.stringify(error)}`);
-    }
   }
 
   private realStartRecording(config: RecordConfig): void {
@@ -143,22 +126,8 @@ export class MediaRecorder implements IRecorder {
       }
       this.updateState(RecordState.STOP);
     }
-    await this.stopBackgroundTask();
     if (callback) {
       callback(this.fileConfigPath);
-    }
-  }
-
-  private async stopBackgroundTask(): Promise<void> {
-    try {
-      const result = await this.backgroundTaskManager.stopBackgroundTask();
-      if (result) {
-        console.info(`${this.TAG}: Background audio task stopped successfully.`);
-      } else {
-        console.warn(`${this.TAG}: Failed to stop background audio task.`);
-      }
-    } catch (error) {
-      console.error(`${this.TAG}: Error stopping background audio task: ${JSON.stringify(error)}`);
     }
   }
 
@@ -199,10 +168,9 @@ export class MediaRecorder implements IRecorder {
           this.file = null;
         }
       } catch (e) {
-        console.error("stopRecording", e);
+        console.error(`${this.TAG}: Error during recorder stop: ${JSON.stringify(e)}`);
       }
     }
-    await this.stopBackgroundTask();
     this.updateState(RecordState.STOP)
     this.mMaxAmplitude = -160.0
   }

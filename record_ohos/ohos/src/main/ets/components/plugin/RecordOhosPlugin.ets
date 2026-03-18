@@ -28,11 +28,31 @@ export default class RecordOhosPlugin implements FlutterPlugin, AbilityAware {
   private readonly TAG: string = 'RecordOhosPlugin';
   private readonly MESSAGES_CHANNEL = 'com.llfbandit.record/messages';
   private channel: MethodChannel | null = null;
+  private methodCallHandler: MethodCallHandlerImpl | null = null;
   private permissionManager: PermissionManager;
   private abilityBinding: AbilityPluginBinding | null = null;
+  private backgroundTaskManager: BackgroundTaskManagerUtil;
 
   constructor() {
     this.permissionManager = new PermissionManager();
+    this.backgroundTaskManager = BackgroundTaskManagerUtil.getInstance();
+  }
+
+  /**
+   * 应用关闭时释放后台任务
+   */
+  private async releaseApplicationBackgroundTask(): Promise<void> {
+    try {
+      console.info(`${this.TAG}: Starting to release application background recording task...`);
+      const result = await this.backgroundTaskManager.releaseBackgroundTask();
+      if (result) {
+        console.info(`${this.TAG}: Application background recording task released successfully.`);
+      } else {
+        console.warn(`${this.TAG}: Failed to release application background recording task.`);
+      }
+    } catch (error) {
+      console.error(`${this.TAG}: Error releasing application background task: ${JSON.stringify(error)}`);
+    }
   }
 
   getUniqueClassName(): string {
@@ -41,14 +61,23 @@ export default class RecordOhosPlugin implements FlutterPlugin, AbilityAware {
 
   onAttachedToEngine(binding: FlutterPluginBinding): void {
     this.channel = new MethodChannel(binding.getBinaryMessenger(), this.MESSAGES_CHANNEL);
-    let methodCallHandlerImpl: MethodCallHandlerImpl =
-      new MethodCallHandlerImpl(binding.getBinaryMessenger(), this.permissionManager);
-    this.channel.setMethodCallHandler(methodCallHandlerImpl);
+    this.methodCallHandler = new MethodCallHandlerImpl(binding.getBinaryMessenger(), this.permissionManager);
+    this.channel.setMethodCallHandler(this.methodCallHandler);
   }
 
-  onDetachedFromEngine(binding: FlutterPluginBinding): void {
+  async onDetachedFromEngine(binding: FlutterPluginBinding): Promise<void> {
+    console.info(`${this.TAG}: Detaching from engine, cleaning up resources...`);
+    
+    // 确保释放后台任务（如果有）
+    await this.releaseApplicationBackgroundTask()
+    
+    if (this.methodCallHandler != null) {
+      await this.methodCallHandler.dispose()
+      this.methodCallHandler = null;
+    }
+    
     if (this.channel != null) {
-      this.channel.setMethodCallHandler(null)
+      this.channel.setMethodCallHandler(null);
       this.channel = null;
     }
   }
@@ -61,6 +90,7 @@ export default class RecordOhosPlugin implements FlutterPlugin, AbilityAware {
   }
 
   onDetachedFromAbility(): void {
+    console.info(`${this.TAG}: Detaching from ability, performing final cleanup...`);
     this.permissionManager.setUIAbility(null);
   }
 }

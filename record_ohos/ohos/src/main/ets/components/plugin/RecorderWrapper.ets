@@ -146,7 +146,7 @@ export class RecorderWrapper {
     return new MediaRecorder(this.recorderStateStreamHandler, this.recorderRecordStreamHandler);
   }
 
-  public dispose() {
+  public dispose(): void {
     try {
       this.recorder!.dispose()
     } catch (error) {
