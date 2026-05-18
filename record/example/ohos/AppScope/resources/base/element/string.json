@@ -7,6 +7,10 @@
     {
       "name": "reason",
       "value": "录制音频需要麦克风权限"
+    },
+    {
+      "name": "background_running_reason",
+      "value": "用于应用处于后台时录制"
     }
   ]
 }

@@ -17,19 +17,22 @@ import { RecorderWrapper } from './RecorderWrapper';
 import { RecordConfig } from './RecordConfig';
 import { Utils } from './Utils';
 import PermissionManager from '../permission/PermissionManager';
+import { BackgroundTaskManagerUtil } from './BackgroundTaskManager';
 
 export class MethodCallHandlerImpl implements MethodCallHandler {
   private readonly TAG = 'MethodCallHandlerImpl';
   private messenger: BinaryMessenger;
   private recorders: Map<string, RecorderWrapper> = new Map<string, RecorderWrapper>();
   private permissionManager: PermissionManager;
+  private backgroundTaskManager: BackgroundTaskManagerUtil;
 
   constructor(messenger: BinaryMessenger, permissionManager: PermissionManager) {
     this.messenger = messenger;
     this.permissionManager = permissionManager;
+    this.backgroundTaskManager = BackgroundTaskManagerUtil.getInstance();
   }
 
-  onMethodCall(call: MethodCall, result: MethodResult): void {
+  async onMethodCall(call: MethodCall, result: MethodResult): Promise<void> {
     const recorderId: string = call.argument('recorderId');
     if (recorderId === null || recorderId.trim() === '') {
       result.error(this.TAG + ' ARGUMENT_ERROR', 'Call missing mandatory parameter recorderId.', null);
@@ -54,15 +57,17 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
     }
     switch (call.method) {
       case "start":
-        this.permissionManager.checkPermission().then(() => {
+        this.permissionManager.checkPermission().then(async () => {
           let config = this.getRecordConfig(call);
+          await this.backgroundTaskManager.initializeBackgroundTask();
           recorder?.startRecordingToFile(config, result);
         })
         break;
       case "startStream":
         try {
-          this.permissionManager.checkPermission().then(() => {
+          this.permissionManager.checkPermission().then(async () => {
             let config = this.getRecordConfig(call);
+            await this.backgroundTaskManager.initializeBackgroundTask();
             recorder?.startRecordingToStream(config, result);
           })
         } catch (e) {
@@ -72,6 +77,7 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
         break;
       case "stop":
         recorder.stop(result);
+        await this.backgroundTaskManager.releaseBackgroundTask();
         break;
       case "pause":
         recorder.pause(result);
@@ -87,6 +93,7 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
         break;
       case "cancel":
         recorder.cancel(result);
+        await this.backgroundTaskManager.releaseBackgroundTask();
         break;
       case "hasPermission":
         this.permissionManager.hasPermission(result)
@@ -147,15 +154,28 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
     return deviceList;
   }
 
-  dispose() {
+  async dispose(): Promise<void> {
+    console.info(`${this.TAG}: Disposing all recorders...`);
+    const disposePromises: Promise<void>[] = [];
+    
     this.recorders.forEach((value: RecorderWrapper, key: string) => {
-      this.disposeRecorder(value, key)
+      disposePromises.push(this.disposeRecorder(value, key));
     });
-    this.recorders.clear()
+    
+    // 等待所有recorder完成dispose
+    await Promise.all(disposePromises);
+    this.recorders.clear();
+    console.info(`${this.TAG}: All recorders disposed.`);
   }
 
-  disposeRecorder(recorder: RecorderWrapper, recorderId: string) {
-    recorder.dispose()
-    this.recorders.delete(recorderId)
+  async disposeRecorder(recorder: RecorderWrapper, recorderId: string): Promise<void> {
+    try {
+      await recorder.dispose();
+    } catch (error) {
+      const err = error as Error;
+      console.error(`${this.TAG}: Error disposing recorder ${recorderId}: ${err.message}`);
+    } finally {
+      this.recorders.delete(recorderId);
+    }
   }
 }
