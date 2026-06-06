@@ -22,7 +22,7 @@
 dependencies:
   record:
     git:
-      url: https://gitcode.com/openharmony-sig/fluttertpc_record.git
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_record.git
       path: record
       
 ...
