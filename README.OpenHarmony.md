@@ -22,7 +22,7 @@ Go to the project directory and add the following dependencies in pubspec.yaml
 dependencies:
   record:
     git: 
-      url: https://gitcode.com/openharmony-sig/fluttertpc_record.git
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_record.git
       path: record
 ...
 ```

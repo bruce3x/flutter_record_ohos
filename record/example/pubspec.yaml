@@ -18,7 +18,7 @@ dependencies:
       path: packages/path_provider/path_provider
   audioplayers:
     git:
-      url: https://gitcode.com/openharmony-sig/flutter_audioplayers.git
+      url: https://gitcode.com/CPF-Flutter/flutter_audioplayers.git
       path: packages/audioplayers
   web: ">=0.5.1 <2.0.0"
 
