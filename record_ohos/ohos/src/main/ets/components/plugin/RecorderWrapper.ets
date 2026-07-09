@@ -18,6 +18,7 @@ import { RecordConfig } from './RecordConfig';
 import { IRecorder } from './IRecorder';
 
 import { MediaRecorder } from './MediaRecorder';
+import { AudioStreamRecorder } from './AudioStreamRecorder';
 import { RecorderRecordStreamHandler } from './RecorderRecordStreamHandler';
 
 import { RecorderStateStreamHandler } from './RecorderStateStreamHandler';
@@ -33,6 +34,7 @@ export class RecorderWrapper {
   private recorderRecordStreamHandler: RecorderRecordStreamHandler = new RecorderRecordStreamHandler();
   private eventChannel: EventChannel | null = null;
   private eventRecordChannel: EventChannel | null = null
+  private isStreamMode: boolean = false;
 
   constructor(recorderId: string, message: BinaryMessenger) {
     this.recorderId = recorderId;
@@ -48,33 +50,78 @@ export class RecorderWrapper {
   }
 
   startRecordingToFile(config: RecordConfig, result: MethodResult) {
+    this.isStreamMode = false;
     this.startRecording(config, result)
   }
 
   startRecordingToStream(config: RecordConfig, result: MethodResult) {
+    this.isStreamMode = true;
     this.startRecording(config, result)
   }
 
   private startRecording(config: RecordConfig, result: MethodResult): void {
     try {
-      if (this.recorder == null) {
-        this.recorder = this.createRecorder(config)
-        this.start(config, result)
-      } else if (this.recorder!.isRecording) {
-        this.recorder!.stop(() => {
-          this.start(config, result)
+      if (this.recorder != null && this.shouldRecreateRecorder()) {
+        const oldRecorder = this.recorder;
+        this.recorder = null;
+        this.releaseRecorderForModeSwitch(oldRecorder).then(() => {
+          this.continueStartRecording(config, result);
+        }).catch((e: Error) => {
+          result.error(this.TAG + " record", e.message, null);
         });
-      } else {
-        this.start(config, result)
+        return;
       }
+
+      this.continueStartRecording(config, result);
     } catch (e) {
-      result.error(this.TAG + " record", e.message, e.cause);
+      result.error(this.TAG + " record", e.message, null);
     }
   }
 
+  private continueStartRecording(config: RecordConfig, result: MethodResult): void {
+    if (this.recorder == null) {
+      this.recorder = this.createRecorder();
+      this.start(config, result)
+    } else if (this.recorder!.isRecording) {
+      this.recorder!.stop(() => {
+        this.start(config, result)
+      });
+    } else {
+      this.start(config, result)
+    }
+  }
+
+  private async releaseRecorderForModeSwitch(recorder: IRecorder): Promise<void> {
+    if (recorder instanceof AudioStreamRecorder) {
+      await recorder.disposeAsync();
+      return;
+    }
+
+    recorder.dispose();
+  }
+
+  private shouldRecreateRecorder(): boolean {
+    if (this.recorder == null) {
+      return false;
+    }
+
+    const isStreamRecorder = this.recorder instanceof AudioStreamRecorder;
+    return this.isStreamMode !== isStreamRecorder;
+  }
+
   private start(config: RecordConfig, result: MethodResult): void {
-    this.recorder!.start(config)
-    result.success(null)
+    if (this.isStreamMode) {
+      const streamRecorder = this.recorder as AudioStreamRecorder;
+      streamRecorder.startAsync(config).then(() => {
+        result.success(null);
+      }).catch((e: Error) => {
+        result.error(this.TAG + " record", e.message, null);
+      });
+      return;
+    }
+
+    this.recorder!.start(config);
+    result.success(null);
   }
 
   pause(result: MethodResult) {
@@ -82,12 +129,16 @@ export class RecorderWrapper {
       this.recorder!.pause()
       result.success(null)
     } catch (e) {
-      result.error("record", e.message, e.cause)
+      result.error("record", e.message, null)
     }
   }
 
   isPaused(result: MethodResult) {
-    result.success(this.recorder!.isPaused)
+    if (this.recorder == null) {
+      result.success(false);
+    } else {
+      result.success(this.recorder.isPaused);
+    }
   }
 
   isRecording(result: MethodResult) {
@@ -125,7 +176,11 @@ export class RecorderWrapper {
         result.success(null)
       } else {
         this.recorder!.stop((path) => {
-          result.success(path);
+          if (this.isStreamMode || path == null || path.trim().length === 0) {
+            result.success(null);
+          } else {
+            result.success(path);
+          }
         });
       }
     } catch (e) {
@@ -142,13 +197,22 @@ export class RecorderWrapper {
     }
   }
 
-  private createRecorder(config: RecordConfig): IRecorder {
+  private createRecorder(): IRecorder {
+    if (this.isStreamMode) {
+      return new AudioStreamRecorder(
+        this.recorderStateStreamHandler,
+        this.recorderRecordStreamHandler,
+      );
+    }
+
     return new MediaRecorder(this.recorderStateStreamHandler, this.recorderRecordStreamHandler);
   }
 
   public dispose(): void {
     try {
-      this.recorder!.dispose()
+      if (this.recorder != null) {
+        this.recorder.dispose();
+      }
     } catch (error) {
       console.error(this.TAG + ' record' + ' dispose ' + error);
     } finally {

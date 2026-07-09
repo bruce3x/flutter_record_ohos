@@ -15,6 +15,7 @@
 import { MethodCall, MethodResult, BinaryMessenger, MethodCallHandler } from '@ohos/flutter_ohos';
 import { RecorderWrapper } from './RecorderWrapper';
 import { RecordConfig } from './RecordConfig';
+import { AudioEncoder } from './AudioEncoder';
 import { Utils } from './Utils';
 import PermissionManager from '../permission/PermissionManager';
 import { BackgroundTaskManagerUtil } from './BackgroundTaskManager';
@@ -65,8 +66,13 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
         break;
       case "startStream":
         try {
+          let config = this.getRecordConfig(call);
+          if (config.encoder !== AudioEncoder.pcm16bits) {
+            result.error(this.TAG + " record",
+              `${config.encoder} not supported in streaming mode.`, null);
+            break;
+          }
           this.permissionManager.checkPermission().then(async () => {
-            let config = this.getRecordConfig(call);
             await this.backgroundTaskManager.initializeBackgroundTask();
             recorder?.startRecordingToStream(config, result);
           })
