@@ -33,14 +33,22 @@ export default class PermissionManager {
     this.ability = ability;
   }
 
-  async checkPermission() {
+  async checkPermission(): Promise<boolean> {
+    if (this.ability == null) {
+      return false;
+    }
+
     try {
-      let grantStatus = this.isPermissionGranted();
-      if (grantStatus !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
-        await this.requestNecessaryPermissions(this.permissions);
+      if (this.isPermissionGranted() === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
+        return true;
       }
+
+      await this.requestNecessaryPermissions(this.permissions);
+      return this.isPermissionGranted() === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
     } catch (err) {
-      console.error(TAG + ` checkAccessToken failed, code is ${err.code}, message is ${err.message}`);
+      const message = err instanceof Error ? err.message : `${err}`;
+      console.error(TAG + ` checkPermission failed: ${message}`);
+      throw new Error(`checkPermission failed: ${message}`);
     }
   }
 

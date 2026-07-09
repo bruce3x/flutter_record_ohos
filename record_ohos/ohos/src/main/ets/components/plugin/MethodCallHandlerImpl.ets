@@ -58,10 +58,16 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
     }
     switch (call.method) {
       case "start":
-        this.permissionManager.checkPermission().then(async () => {
+        this.permissionManager.checkPermission().then(async (granted: boolean) => {
+          if (!granted) {
+            result.error(this.TAG + " record", "Microphone permission denied.", null);
+            return;
+          }
           let config = this.getRecordConfig(call);
           await this.backgroundTaskManager.initializeBackgroundTask();
           recorder?.startRecordingToFile(config, result);
+        }).catch((error: Error) => {
+          result.error(this.TAG + " record", "Permission check failed: " + error.message, null);
         })
         break;
       case "startStream":
@@ -72,9 +78,15 @@ export class MethodCallHandlerImpl implements MethodCallHandler {
               `${config.encoder} not supported in streaming mode.`, null);
             break;
           }
-          this.permissionManager.checkPermission().then(async () => {
+          this.permissionManager.checkPermission().then(async (granted: boolean) => {
+            if (!granted) {
+              result.error(this.TAG + " record", "Microphone permission denied.", null);
+              return;
+            }
             await this.backgroundTaskManager.initializeBackgroundTask();
             recorder?.startRecordingToStream(config, result);
+          }).catch((error: Error) => {
+            result.error(this.TAG + " record", "Permission check failed: " + error.message, null);
           })
         } catch (e) {
           const error = e as Error;
