@@ -58,6 +58,7 @@ export class AudioStreamRecorder implements IRecorder {
     this.audioCapturer.on('readData', this.readDataHandler);
 
     await this.startCapturer();
+    this.currentAmplitude = -160.0;
     this.maxAmplitude = -160.0;
     this.updateState(RecordState.RECORD);
   }
@@ -162,7 +163,7 @@ export class AudioStreamRecorder implements IRecorder {
       return;
     }
 
-    const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+    const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
     let maxSample = 0;
     for (let i = 0; i < pcm.length; i++) {
       maxSample = Math.max(maxSample, Math.abs(pcm[i]));

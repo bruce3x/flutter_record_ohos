@@ -153,12 +153,21 @@ export class RecorderWrapper {
     if (this.recorder != null) {
       let amps = this.recorder!.getAmplitude();
       let amp: Map<string, number> = new Map<string, number>();
-      amp.set("current", amps[0]);
-      amp.set("max", amps[1]);
+      amp.set("current", this.ensureFloat(amps[0]));
+      amp.set("max", this.ensureFloat(amps[1]));
       result.success(amp)
     } else {
       result.success(null)
     }
+  }
+
+  private ensureFloat(value: number): number {
+    if (!Number.isFinite(value)) {
+      return -160.0001;
+    }
+    // OHOS Flutter StandardMessageCodec encodes integer-valued JS numbers as Dart int,
+    // which throws TypeError in record_platform_interface < 2.1 when cast to double.
+    return Number.isInteger(value) ? value + 0.0001 : value;
   }
 
   resume(result: MethodResult) {

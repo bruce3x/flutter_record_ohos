@@ -124,9 +124,10 @@ mixin RecordMethodChannel implements RecordMethodChannelPlatformInterface {
       {'recorderId': recorderId},
     );
 
+    // Native may encode integer-valued amplitudes as int, so normalize to double.
     return Amplitude(
-      current: result?['current'] ?? 0.0,
-      max: result?['max'] ?? 0.0,
+      current: (result?['current'] as num?)?.toDouble() ?? 0.0,
+      max: (result?['max'] as num?)?.toDouble() ?? 0.0,
     );
   }
 
